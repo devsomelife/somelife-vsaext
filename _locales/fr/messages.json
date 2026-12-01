@@ -45,6 +45,32 @@
   "notesToVsa": {
     "message": "Envoyer les notes à VSA en commentaires du jour"
   },
+  "defaultRemote": {
+    "message": "Télétravail par défaut des nouvelles lignes"
+  },
+  "remote": {
+    "message": "Télétravail"
+  },
+  "remoteNone": {
+    "message": "Pas de télétravail"
+  },
+  "remoteMorning": {
+    "message": "Télétravail le matin"
+  },
+  "remoteAfternoon": {
+    "message": "Télétravail l'après-midi"
+  },
+  "remoteFull": {
+    "message": "Télétravail toute la journée"
+  },
+  "remoteToggle": {
+    "message": "$MODE$ (cliquer pour changer)",
+    "placeholders": {
+      "mode": {
+        "content": "$1"
+      }
+    }
+  },
   "craSheet": {
     "message": "Onglet du CRA"
   },
@@ -718,6 +744,9 @@
   "notesOff": {
     "message": "Les notes ne seront plus envoyées à VSA."
   },
+  "defaultRemoteSaved": {
+    "message": "Télétravail par défaut enregistré. Il s'applique aux nouvelles lignes."
+  },
   "importedEntries_one": {
     "message": "$COUNT$ ligne",
     "placeholders": {
@@ -1001,6 +1030,22 @@
   },
   "commentsWritten_other": {
     "message": "$COUNT$ commentaires du jour inscrits.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "remoteWritten_one": {
+    "message": "$COUNT$ jour marqué en télétravail.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "remoteWritten_other": {
+    "message": "$COUNT$ jours marqués en télétravail.",
     "placeholders": {
       "count": {
         "content": "$1"

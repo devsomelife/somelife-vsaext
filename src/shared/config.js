@@ -6,6 +6,7 @@
 // script is registered against it at runtime.
 
 import { normalizeHolidaySettings } from './holidays.js';
+import { remoteOf } from './store.js';
 
 const KEY = 'timesheetUrl';
 const LANG_KEY = 'language';
@@ -36,6 +37,18 @@ export async function getNotesToVsa() {
 
 export async function setNotesToVsa(enabled) {
   await chrome.storage.local.set({ [NOTES_KEY]: enabled === true });
+}
+
+const REMOTE_KEY = 'defaultRemote';
+
+// The remote mode new rows start with. Not remote until the user picks one.
+export async function getDefaultRemote() {
+  const bag = await chrome.storage.local.get(REMOTE_KEY);
+  return remoteOf(bag[REMOTE_KEY]);
+}
+
+export async function setDefaultRemote(mode) {
+  await chrome.storage.local.set({ [REMOTE_KEY]: remoteOf(mode) });
 }
 
 export async function getTimesheetUrl() {

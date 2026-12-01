@@ -18,6 +18,13 @@
 //       inline onchange="checkCommentValue(<row>,<n>,<skin>)": no network call. It
 //       swaps the comment icon, marks the page modified and TOGGLES the popup
 //       div#div_comment_<n>_<row>. Saved by Save with the rest of the form.
+//     input#telework_((<row>))_[[<n>]]     checkbox, "worked remotely"  name="telework[<row>][day][<n>]"
+//       jQuery change listeners refresh the day's telework icon and the month
+//       counter. Its label is hidden while the cell holds no time, and for an
+//       activity whose option carries data-telework="0".
+//     select#moment_<n>_<row>              J / M / A (day, morning, afternoon)  name="moment[<row>][day][<n>]"
+//       inline onchange="checkMomentValue(<row>,<n>,<skin>)": no network call. It
+//       swaps the moment icon and TOGGLES the popup div#div_moment_<n>_<row>.
 //
 // The visible unit is per line: input#input_format_<row> is "HOUR" or "DAY".
 // Each day cell also shows it as text in p.time_<row> ("jours" / "heures").
@@ -82,6 +89,18 @@ const VSA = {
   hourInputId: (row, n) => `input_hour_((${row}))_[[${n}]]`,
   commentInputId: (row, n) => `comment_${n}_${row}`,
   commentPopupId: (row, n) => `div_comment_${n}_${row}`,
+  teleworkInputId: (row, n) => `telework_((${row}))_[[${n}]]`,
+  momentSelectId: (row, n) => `moment_${n}_${row}`,
+  momentPopupId: (row, n) => `div_moment_${n}_${row}`,
+  // The moment of the day VSA stores for each remote mode of the extension.
+  momentCodes: { full: 'J', morning: 'M', afternoon: 'A' },
+
+  // VSA hides the telework box of a line whose activity forbids it: the
+  // selected option then carries data-telework="0".
+  allowsTelework(row) {
+    const act = document.getElementById(`tiers_${row}`);
+    return act?.selectedOptions?.[0]?.getAttribute('data-telework') !== '0';
+  },
   // The "+" button: <a class="mainaction-add-like-plus"
   //   onclick="addLine('UITimesheetPivot','<ctx>')">
   addLineButton: 'a.mainaction-add-like-plus',

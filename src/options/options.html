@@ -40,6 +40,16 @@
     </div>
 
     <div class="pref-row">
+      <label for="default-remote" data-i18n="defaultRemote"></label>
+      <select id="default-remote">
+        <option value="none" data-i18n="remoteNone"></option>
+        <option value="morning" data-i18n="remoteMorning"></option>
+        <option value="afternoon" data-i18n="remoteAfternoon"></option>
+        <option value="full" data-i18n="remoteFull"></option>
+      </select>
+    </div>
+
+    <div class="pref-row">
       <label for="cra-sheet" data-i18n="craSheet"></label>
       <input id="cra-sheet" type="text" data-i18n-placeholder="craSheetPlaceholder">
     </div>
@@ -116,6 +126,8 @@
     <div class="pref-row">
       <label for="range-days" data-i18n="colDays"></label>
       <input id="range-days" type="number" step="0.125" min="0" max="1">
+      <span data-i18n="remote"></span>
+      <button id="range-remote" type="button" class="remote"></button>
       <label for="range-note" data-i18n="colNote"></label>
       <input id="range-note" type="text">
     </div>

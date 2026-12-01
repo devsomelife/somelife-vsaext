@@ -13,9 +13,9 @@ table { border-collapse: collapse; width: 100%; margin-top: 16px; table-layout: 
    given the largest share because its labels are by far the longest. */
 .grid-scroll { overflow-x: auto; }
 
-col.c-date { width: 12%; min-width: 120px; }
+col.c-date { width: 14%; min-width: 150px; }
 col.c-client { width: 20%; min-width: 150px; }
-col.c-project { width: 38%; min-width: 220px; }
+col.c-project { width: 36%; min-width: 220px; }
 col.c-days { width: 8%; min-width: 70px; }
 col.c-note { width: 18%; min-width: 120px; }
 col.c-del { width: 4%; min-width: 36px; }
@@ -27,6 +27,19 @@ td input { width: 100%; box-sizing: border-box; border: 0; background: transpare
 td input:focus { outline: 2px solid #4a90d9; outline-offset: -2px; }
 td.days, td.days input { text-align: right; }
 tfoot td { font-weight: 600; }
+
+/* Remote toggle, right after the date: a circle that is empty (not remote),
+   filled on the left (morning), on the right (afternoon) or whole (full day). */
+.date-cell { display: flex; align-items: center; gap: 6px; }
+.date-cell input { flex: 1 1 auto; min-width: 0; width: auto; }
+button.remote { flex: none; width: 16px; height: 16px; padding: 0; box-sizing: border-box; border-radius: 50%;
+                border: 1.5px solid currentColor; color: #4a90d9; background: transparent; }
+button.remote[data-remote="none"] { color: #999; }
+button.remote[data-remote="morning"] { background: linear-gradient(to right, currentColor 50%, transparent 50%); }
+button.remote[data-remote="afternoon"] { background: linear-gradient(to right, transparent 50%, currentColor 50%); }
+button.remote[data-remote="full"] { background: currentColor; }
+button.remote:focus-visible { outline: 2px solid #4a90d9; outline-offset: 2px; }
+#range .pref-row span { font-weight: 600; }
 
 /* Day groups: a header row above each day's entries with its total and status. */
 tr.day-group th { background: rgba(128,128,128,.10); border-top: 2px solid #999; font-size: 13px; }

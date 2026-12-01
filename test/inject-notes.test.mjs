@@ -161,6 +161,65 @@ test('writeTimes writes day comments only when sendNotes is set', () => {
   }
 });
 
+test('writeRemote ticks the telework box and sets the moment through change events, then closes the moment popup', () => {
+  const { els, document } = fakeDom();
+  const { writeRemote } = load(document);
+  document.getElementById('moment_2_r1').value = 'J';
+  document.getElementById('moment_2_r1').onchange = () => {
+    document.getElementById('div_moment_2_r1').style.display = 'block';
+  };
+  assert.equal(writeRemote('r1', 2, 'afternoon'), true);
+  assert.equal(els.get('telework_((r1))_[[2]]').checked, true);
+  assert.deepEqual(els.get('telework_((r1))_[[2]]').events, ['change']);
+  assert.equal(els.get('moment_2_r1').value, 'A');
+  assert.deepEqual(els.get('moment_2_r1').events, ['change']);
+  assert.equal(els.get('div_moment_2_r1').style.display, 'none');
+
+  // Injecting again changes nothing, so VSA is not told the page was modified.
+  assert.equal(writeRemote('r1', 2, 'afternoon'), true);
+  assert.deepEqual(els.get('telework_((r1))_[[2]]').events, ['change']);
+  assert.deepEqual(els.get('moment_2_r1').events, ['change']);
+});
+
+test('writeRemote clears the telework box of a day that is no longer remote, and leaves its moment alone', () => {
+  const { els, document } = fakeDom();
+  const { writeRemote } = load(document);
+  document.getElementById('telework_((r1))_[[3]]').checked = true;
+  document.getElementById('moment_3_r1').value = 'M';
+  assert.equal(writeRemote('r1', 3, undefined), false);
+  assert.equal(els.get('telework_((r1))_[[3]]').checked, false);
+  assert.deepEqual(els.get('telework_((r1))_[[3]]').events, ['change']);
+  assert.equal(els.get('moment_3_r1').value, 'M');
+  assert.deepEqual(els.get('moment_3_r1').events, []);
+});
+
+test('writeRemote skips a line whose activity does not allow telework', () => {
+  const { els, document } = fakeDom();
+  const { writeRemote } = load(document);
+  document.getElementById('tiers_r1').selectedOptions = [{ getAttribute: (name) => (name === 'data-telework' ? '0' : null) }];
+  assert.equal(writeRemote('r1', 4, 'full'), false);
+  assert.equal(els.get('telework_((r1))_[[4]]').events.length, 0);
+});
+
+test('writeTimes flags remote days and counts them', () => {
+  const { els, document } = fakeDom();
+  const { writeTimes } = load(document);
+  const prepared = [{
+    client: 'NORTHWIND TRADING', project: 'BS-99-000112 [Lot 1]', row: 'r1', ok: true,
+    days: [
+      { date: '2026-09-03', days: 1, remote: 'full' },
+      { date: '2026-09-04', days: 0.5, remote: 'morning' },
+      { date: '2026-09-07', days: 1 },
+    ],
+  }];
+  const [line] = writeTimes(prepared, null, {});
+  assert.equal(line.remote, 2);
+  assert.equal(els.get('telework_((r1))_[[3]]').checked, true);
+  assert.equal(els.get('moment_3_r1').value, 'J');
+  assert.equal(els.get('moment_4_r1').value, 'M');
+  assert.notEqual(els.get('telework_((r1))_[[7]]').checked, true);
+});
+
 test('fetchCatalog restores the original activity through a change event', async () => {
   const { selectors, document } = fakeDom();
   const { fetchCatalog } = load(document);

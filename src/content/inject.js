@@ -168,6 +168,36 @@ function writeComment(row, dayNumber, text) {
   if (popup) popup.style.display = 'none';
 }
 
+// Flags one day cell as remote, or clears the flag. The telework box says the
+// activity was done remotely; the moment select says which part of the day
+// ("morning" -> M, "afternoon" -> A, "full" -> J). Each field is only touched
+// when it differs, and through a change event so VSA's own listeners refresh
+// the day icon and the month counter. Like the comment, the moment handler
+// toggles its popup open, so it is closed afterwards.
+// A cell that is not remote keeps its moment: VSA also uses it for half days
+// worked on site, which the extension knows nothing about.
+// Returns whether the cell ends up flagged remote.
+function writeRemote(row, dayNumber, remote) {
+  const moment = VSA.momentCodes[remote];
+  const box = document.getElementById(VSA.teleworkInputId(row, dayNumber));
+  if (!box || !VSA.allowsTelework(row)) return false;
+  const wanted = Boolean(moment);
+  if (Boolean(box.checked) !== wanted) {
+    box.checked = wanted;
+    fire(box, 'change');
+  }
+  if (!wanted) return false;
+
+  const select = document.getElementById(VSA.momentSelectId(row, dayNumber));
+  if (select && select.value !== moment) {
+    select.value = moment;
+    fire(select, 'change');
+    const popup = document.getElementById(VSA.momentPopupId(row, dayNumber));
+    if (popup) popup.style.display = 'none';
+  }
+  return true;
+}
+
 // Notes of one line, by day number. Distinct notes of the same day are joined;
 // days without a note are left out, so an existing VSA comment stays untouched.
 function commentsByDay(days) {
@@ -252,7 +282,8 @@ async function addLine() {
 // selects both dropdowns. This is the slow, asynchronous part: every client
 // change round-trips to VSA to load its project list.
 //
-// Phase 2 (time) writes the day cells. It is purely local and instant.
+// Phase 2 (time) writes the day cells and their remote flag. It is purely
+// local and instant.
 //
 // Keeping them apart means a failure while loading a project list cannot leave
 // days written against a half-configured line: phase 2 only ever runs over
@@ -301,8 +332,12 @@ function writeTimes(prepared, onProgress, options = {}) {
       onProgress({ phase: 'time', index: i + 1, total: prepared.length, client: g.client });
     }
     try {
+      // The remote flag follows the day value: VSA only shows the telework box
+      // of a cell that holds time.
+      let remote = 0;
       for (const e of g.days) {
         writeDay(g.row, dayNumber(e.date), e.days);
+        if (writeRemote(g.row, dayNumber(e.date), e.remote)) remote++;
       }
       // Opt-in: notes become VSA day comments only when the user enabled it.
       let comments = 0;
@@ -319,6 +354,7 @@ function writeTimes(prepared, onProgress, options = {}) {
         ok: true,
         count: g.days.length,
         comments,
+        remote,
       });
     } catch (err) {
       report.push({
@@ -401,6 +437,7 @@ globalThis.VsaInject = {
   fetchCatalog,
   writeDay,
   writeComment,
+  writeRemote,
   commentsByDay,
   groupByLine,
 };

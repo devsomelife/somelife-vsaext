@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayStatus, groupByDay, summarizeDays, isComplete, rangeEntries, dayEntry } from '../src/shared/store.js';
+import {
+  dayStatus, groupByDay, summarizeDays, isComplete, rangeEntries, dayEntry, nextRemote, remoteOf, setRemote, normalize,
+} from '../src/shared/store.js';
 
 test('an internal activity row is complete without a project, a client row still needs one', () => {
   const base = { date: '2026-09-07', days: 1, note: '' };
@@ -92,4 +94,30 @@ test('a row added to a day takes what is left of it, with no client or project',
   assert.equal(dayEntry('2026-09-08', 1).days, 0);
   assert.equal(dayEntry('2026-09-08', 1.25).days, 0);
   assert.equal(isComplete(dayEntry('2026-09-08', 1)), false);
+});
+
+test('the remote toggle cycles none, morning, afternoon, full and back', () => {
+  const seen = [];
+  let mode;
+  for (let i = 0; i < 5; i++) seen.push((mode = nextRemote(mode)));
+  assert.deepEqual(seen, ['morning', 'afternoon', 'full', 'none', 'morning']);
+  assert.equal(remoteOf('sometimes'), 'none');
+});
+
+test('remote is stored only when the entry is remote', () => {
+  const e = setRemote({ date: '2026-09-07' }, 'morning');
+  assert.equal(e.remote, 'morning');
+  setRemote(e, 'none');
+  assert.equal('remote' in e, false);
+  const [bad, kept] = normalize([{ remote: 'bogus' }, { remote: 'full' }]);
+  assert.equal('remote' in bad, false);
+  assert.equal(kept.remote, 'full');
+});
+
+test('new rows take the given remote mode: a day row and every row of a range', () => {
+  assert.equal(dayEntry('2026-09-07', 0.5, 'afternoon').remote, 'afternoon');
+  assert.equal('remote' in dayEntry('2026-09-07', 0.5), false);
+  const line = { client: 'NORTHWIND TRADING', project: 'BS-99-000112 [Lot 1]', days: 1, remote: 'full' };
+  assert.deepEqual(rangeEntries(line, ['2026-09-07', '2026-09-08']).map((e) => e.remote), ['full', 'full']);
+  assert.equal('remote' in rangeEntries({ ...line, remote: 'none' }, ['2026-09-07'])[0], false);
 });

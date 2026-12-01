@@ -11,6 +11,9 @@
 // with `internal: true` and an empty project: VSA gives it no project list.
 //
 // `days` is expressed the way VSA does: fractions of a day (1, 0.5, 0.25...).
+//
+// `remote` flags the entry as worked from home: "morning", "afternoon" or
+// "full". It is absent when the entry is not remote, like `internal`.
 
 const KEY = 'entries';
 
@@ -21,6 +24,27 @@ export async function loadEntries() {
 
 export async function saveEntries(entries) {
   await chrome.storage.local.set({ [KEY]: entries });
+}
+
+// Remote work of an entry, in the order the row toggle cycles through.
+export const REMOTE_MODES = ['none', 'morning', 'afternoon', 'full'];
+
+// Anything that is not a known mode reads as not remote, so entries stored
+// before the field existed need no migration.
+export function remoteOf(value) {
+  return REMOTE_MODES.includes(value) ? value : 'none';
+}
+
+export function nextRemote(value) {
+  return REMOTE_MODES[(REMOTE_MODES.indexOf(remoteOf(value)) + 1) % REMOTE_MODES.length];
+}
+
+// Sets the mode on an entry, keeping the field absent when not remote.
+export function setRemote(entry, value) {
+  const mode = remoteOf(value);
+  if (mode === 'none') delete entry.remote;
+  else entry.remote = mode;
+  return entry;
 }
 
 export function entryId(e) {
@@ -82,6 +106,7 @@ export function normalize(rows) {
     r.project = (r.project || '').trim();
     r.days = Number(r.days) || 0;
     r.note = (r.note || '').trim();
+    setRemote(r, r.remote);
   }
   return rows;
 }
@@ -97,22 +122,27 @@ export function isComplete(entry) {
 // It takes what is left of the day, so a second row on a half day is the other
 // half; a full day gets 0 and the row stays incomplete until it is filled.
 // Client and project are left empty: another row on the same day is by
-// definition another line.
-export function dayEntry(date, total) {
+// definition another line. `remote` is the default from the settings.
+export function dayEntry(date, total, remote) {
   const left = Number((1 - (Number(total) || 0)).toFixed(3));
-  return { date, client: '', project: '', projectCode: '', days: Math.max(0, left), note: '' };
+  return setRemote({ date, client: '', project: '', projectCode: '', days: Math.max(0, left), note: '' }, remote);
 }
 
 // One entry per date, copied from a template row: the range entry. Each is its
 // own object, so editing one row later leaves the others alone.
 export function rangeEntries(template, dates) {
-  return dates.map((date) => ({
-    date,
-    client: template.client,
-    project: template.project,
-    projectCode: template.projectCode,
-    ...(template.internal ? { internal: true } : {}),
-    days: Number(template.days) || 0,
-    note: template.note ?? '',
-  }));
+  return dates.map((date) =>
+    setRemote(
+      {
+        date,
+        client: template.client,
+        project: template.project,
+        projectCode: template.projectCode,
+        ...(template.internal ? { internal: true } : {}),
+        days: Number(template.days) || 0,
+        note: template.note ?? '',
+      },
+      template.remote
+    )
+  );
 }

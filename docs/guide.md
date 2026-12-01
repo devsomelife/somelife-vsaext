@@ -37,6 +37,7 @@ Les réglages sont regroupés dans le panneau **Réglages**, en haut de la page.
 | --- | --- |
 | **Langue de VSA** | Suit par défaut la langue de votre VSA. Laissez-le sur *Détecter automatiquement* ; ne le forcez que si la détection se trompe. |
 | **Envoyer les notes à VSA en commentaires du jour** | Décochée par défaut. Cochée, le report inscrit chaque note comme commentaire du jour dans VSA ; décochée, vos notes ne partent jamais vers VSA. |
+| **Télétravail par défaut des nouvelles lignes** | *Pas de télétravail* par défaut. Sinon, les nouvelles lignes démarrent en télétravail le matin, l'après-midi ou toute la journée. Les lignes déjà saisies gardent leur valeur. |
 | **Onglet du CRA** | Le nom exact de votre onglet dans le classeur du CRA d'équipe (par exemple `Camille DUPONT`). Empêche de coller votre mois dans l'onglet d'un collègue. |
 | **Adresse du classeur CRA** | Le lien du classeur du CRA d'équipe. Active le bouton **Ouvrir** pour l'ouvrir. |
 
@@ -69,6 +70,7 @@ Une page VSA sans aucune ligne convient : l'extension en ajoute une avec le bout
 - Choisissez le **client**, puis le **projet**. La liste des projets ne propose que ceux du client retenu.
 - Pour une journée d'école, de formation ou d'intercontrat, choisissez l'activité dans le groupe **Activités internes**, en bas de la liste des clients : le projet reste vide.
 - **Jours** avance par huitièmes : `0,125` vaut une heure, `0,5` une demi-journée, `1` une journée complète.
+- Le **rond** après la date indique le télétravail. Chaque clic passe à l'état suivant : vide (pas de télétravail), moitié gauche (matin), moitié droite (après-midi), plein (toute la journée). Au report, la case **Télétr.** du jour est cochée dans VSA, avec le moment de la journée correspondant.
 - **Note** n'est transmise à VSA que si vous cochez **Envoyer les notes à VSA en commentaires du jour** : elle devient alors le commentaire du jour dans VSA. Elle devient aussi la colonne **Tâche** du CRA d'équipe quand vous envoyez votre mois : écrivez-la pour vos collègues.
 - Les lignes d'un même jour sont regroupées sous un bandeau qui affiche la date, le total du jour sur 1 et son état : **complet** (journée pleine), **il manque** suivi du temps manquant, ou **en trop** (plus d'une journée). Changer la date d'une ligne la range sous le bon jour.
 - **<** et **>** changent de mois.

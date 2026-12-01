@@ -69,6 +69,7 @@ The timesheet URL is not hardcoded. On first run:
 | --- | --- |
 | **VSA language** | Fallback used to recognise the client group when codes are unusual. Leave it on automatic detection. |
 | **Send notes to VSA as day comments** | Off by default. When ticked, injection also writes each note as that day's comment in VSA. |
+| **Default remote work for new rows** | Not remote by default. Otherwise new rows start as remote in the morning, in the afternoon or all day. Existing rows keep their own value. |
 | **CRA sheet tab** | Your exact tab name in the team workbook, so a block cannot land in a colleague's tab. |
 | **CRA workbook URL** | Enables an **Open** button for the workbook. |
 
@@ -88,10 +89,14 @@ The **Open** button next to each address opens it in a new tab.
   - also records internal activities (Formation, Alternance Ecole, Intercontrat...), listed after the clients, without projects; Absence stays in VSA
   - works on a page without any line: it adds one with `+`, leaves it empty and unsaved, and injection reuses it
 - **Add row** fills the month grid, each new row dated the day after the last one. The **+** button in a day's header adds a row to that day instead, preset to what is left of the day.
+- The circle after each row's date flags the entry as remote work. Each click moves to the next state: empty (not remote), left half (morning), right half (afternoon), full (all day). The range form has the same toggle.
 - Entries are grouped under a header row per day, showing the day's total out of 1 and its status: complete, missing some time, or over one day. The footer counts complete, partial and over days.
 - **Inject this month into VSA** writes the entries into the VSA grid in two passes:
   1. **Structure**: one timesheet line per client/project pair, with both dropdowns selected. This is the slow part, since each client change round-trips to VSA for its project list. An internal activity line gets the activity only, once VSA has reloaded the line's unit.
-  2. **Time**: writes the day cells, plus the day comments when enabled. Local and instant.
+  2. **Time**: writes the day cells and their remote flag, plus the day comments when enabled. Local and instant.
+     - A remote entry ticks the cell's telework box and sets its moment: day, morning or afternoon.
+     - An entry that is not remote unticks the box and leaves the moment as it is.
+     - A line whose activity does not allow telework in VSA is left without the flag.
 - A line that fails the structure pass gets no days, so time is never booked against a half-configured line. The status line reports how many lines were prepared and which failed.
 - Injection never saves. It fills the form the way clicking would; you review and press Save in VSA yourself.
 
@@ -190,6 +195,8 @@ Each timesheet line has a 13-char row id, e.g. `6aa007476cb4b`.
 - `input#input_day_((<row>))_[[<n>]]`: day value. `input#input_hour_...`: hours.
 - `input#input_format_<row>`: `HOUR` or `DAY`, decides which of the two fields is authoritative for that line.
 - `input#comment_<n>_<row>` (`name="tdesc[<row>][day][<n>]"`): the day comment. Its inline `checkCommentValue` makes no network call but toggles the comment popup open, so injection closes it again. It is saved with the rest of the form.
+- `input#telework_((<row>))_[[<n>]]` (`name="telework[<row>][day][<n>]"`): the "worked remotely" checkbox of a day cell. jQuery `change` listeners refresh the day's telework icon and the month counter. Its label is hidden while the cell holds no time, and on a line whose selected activity option carries `data-telework="0"`.
+- `select#moment_<n>_<row>` (`name="moment[<row>][day][<n>]"`): `J`, `M` or `A` for day, morning, afternoon. Its inline `checkMomentValue` makes no network call but toggles the popup `div#div_moment_<n>_<row>` open, so injection closes it again.
 - `a.mainaction-add-like-plus`: the `+` button, `addLine(...)`. The same class is on two hidden buttons (`addUow`, `addExtra`); the `addLine` one comes first.
 
 ### Verification against the live page
@@ -197,4 +204,5 @@ Each timesheet line has a 13-char row id, e.g. `6aa007476cb4b`.
 - **Dropdown widening**: 208px -> 640px and back.
 - **Day cell writing**: 1 day -> `7`, 0.5 -> `3.5` on a `HOUR`-format line, then restored. The ids contain `((` and `[[`, so these fields must be reached with `getElementById`; `querySelector` throws on them.
 - **Project list loading**: `getBdc(...)` round-trips to `/service.php`. It could not be completed through the remote-debugging channel used early on, and works from the page itself.
+- **Remote flag**: on a scratch line, ticking the telework box and setting the moment to `M` through `change` events updated the box, the select and the moment icon, and opened the moment popup (verified 2026-12, not saved).
 - **Add line**: `addLine(...)` fetches the new line from `/service.php`, then inserts it after `#grid_thead_table_crapivot > tbody > tr[id^="line_"]:last`. With no line left, that matches nothing and `+` silently adds nothing, even when clicked by hand. The extension appends a hidden placeholder `tr#line_vsaext_anchor` first, and removes it once the line arrived (about 170 ms, verified 2026-09).

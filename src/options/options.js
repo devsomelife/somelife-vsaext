@@ -3,6 +3,8 @@ import {
   setLanguage,
   getNotesToVsa,
   setNotesToVsa,
+  getDefaultRemote,
+  setDefaultRemote,
   getTimesheetUrl,
   setTimesheetUrl,
   normalizeUrl,
@@ -29,6 +31,9 @@ import {
   summarizeDays,
   rangeEntries,
   dayEntry,
+  remoteOf,
+  nextRemote,
+  setRemote,
 } from '../shared/store.js';
 import {
   DEFAULT_HOLIDAY_SETTINGS,
@@ -58,6 +63,8 @@ let configured = false;
 // Firefox).
 let craSheetName = '';
 let holidaySettings = { ...DEFAULT_HOLIDAY_SETTINGS };
+// The remote mode new rows start with, from the settings.
+let defaultRemote = 'none';
 
 // Local date parts, not toISOString(): that is UTC, which is still the previous
 // month for the first hour or two of the 1st in France.
@@ -195,10 +202,26 @@ function fillProjects(tr, client) {
   sel.disabled = values.length === 0;
 }
 
+const REMOTE_LABELS = {
+  none: () => t('remoteNone'),
+  morning: () => t('remoteMorning'),
+  afternoon: () => t('remoteAfternoon'),
+  full: () => t('remoteFull'),
+};
+
+// The remote toggle is a small circle: empty, left half, right half, full. The
+// mode is spelled out for hover and screen readers.
+function paintRemote(btn, value) {
+  const mode = remoteOf(value);
+  btn.dataset.remote = mode;
+  btn.title = t('remoteToggle', REMOTE_LABELS[mode]());
+  btn.setAttribute('aria-label', btn.title);
+}
+
 function rowTemplate(e) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td><input type="date" data-f="date"></td>
+    <td><div class="date-cell"><input type="date" data-f="date"><button type="button" class="remote" data-act="remote"></button></div></td>
     <td><select data-f="client"></select></td>
     <td><select data-f="project"></select></td>
     <td class="days"><input data-f="days" type="number" step="0.125" min="0" max="1"></td>
@@ -207,6 +230,15 @@ function rowTemplate(e) {
   const del = tr.querySelector('[data-act="del"]');
   del.title = t('deleteLine');
   del.setAttribute('aria-label', t('deleteLine'));
+
+  // Each click moves on to the next mode: none, morning, afternoon, full.
+  const remote = tr.querySelector('[data-act="remote"]');
+  paintRemote(remote, e.remote);
+  remote.addEventListener('click', () => {
+    setRemote(e, nextRemote(e.remote));
+    paintRemote(remote, e.remote);
+    persist();
+  });
 
   const clientSel = tr.querySelector('[data-f="client"]');
   clientSel.innerHTML = clientOptionsHtml(e.client || '');
@@ -330,7 +362,7 @@ function dayHeaderRow(day) {
 // can be filled from the keyboard.
 function addRowToDay(date) {
   const day = groupByDay(entries).find((d) => d.date === date);
-  entries.push(dayEntry(date, day?.total ?? 0));
+  entries.push(dayEntry(date, day?.total ?? 0, defaultRemote));
   persist();
   render();
   let tr = rowsEl.querySelector(`tr.day-group[data-date="${date}"]`);
@@ -454,15 +486,20 @@ $('add-row').addEventListener('click', () => {
   const shown = entriesForMonth(entries, currentMonth());
   const last = shown.at(-1);
   const day = last ? Math.min(Number(last.date.slice(8, 10)) + 1, daysInMonth(currentMonth())) : 1;
-  entries.push({
-    date: `${currentMonth()}-${String(day).padStart(2, '0')}`,
-    client: last?.client ?? '',
-    project: last?.project ?? '',
-    projectCode: last?.projectCode,
-    ...(last?.internal ? { internal: true } : {}),
-    days: 1,
-    note: '',
-  });
+  entries.push(
+    setRemote(
+      {
+        date: `${currentMonth()}-${String(day).padStart(2, '0')}`,
+        client: last?.client ?? '',
+        project: last?.project ?? '',
+        projectCode: last?.projectCode,
+        ...(last?.internal ? { internal: true } : {}),
+        days: 1,
+        note: '',
+      },
+      defaultRemote
+    )
+  );
   persist();
   render();
 });
@@ -504,6 +541,7 @@ function rangeTemplate() {
     internal: isInternal(client),
     days: Number($('range-days').value) || 0,
     note: $('range-note').value.trim(),
+    remote: $('range-remote').dataset.remote,
   };
 }
 
@@ -582,6 +620,7 @@ $('add-range').addEventListener('click', () => {
   fillRangeProjects(last?.project ?? '');
   $('range-days').value = last?.days || 1;
   $('range-note').value = '';
+  paintRemote($('range-remote'), defaultRemote);
   $('range-from').value = from;
   $('range-to').value = from;
   $('range-weekends').checked = false;
@@ -602,6 +641,10 @@ for (const id of ['range-project', 'range-days', 'range-note', 'range-from', 'ra
   $(id).addEventListener('change', updateRangePreview);
 }
 $('range-project').addEventListener('change', () => ($('range-project').title = $('range-project').value));
+
+$('range-remote').addEventListener('click', () => {
+  paintRemote($('range-remote'), nextRemote($('range-remote').dataset.remote));
+});
 
 $('range-cancel').addEventListener('click', () => {
   $('range').hidden = true;
@@ -757,7 +800,7 @@ function csvCell(value) {
 }
 
 function toCsv(rows) {
-  const cols = ['date', 'client', 'project', 'projectCode', 'days', 'note'];
+  const cols = ['date', 'client', 'project', 'projectCode', 'days', 'note', 'remote'];
   const lines = [cols.join(',')];
   for (const r of rows) {
     lines.push(cols.map((c) => csvCell(r[c])).join(','));
@@ -952,10 +995,12 @@ $('inject').addEventListener('click', async () => {
       say(t('injectPartial', res.prepared, res.total, failures), true);
     } else {
       const comments = res.report.reduce((sum, r) => sum + (r.comments || 0), 0);
+      const remote = res.report.reduce((sum, r) => sum + (r.remote || 0), 0);
       say(
         sentences(
           tn('injected', shown.length),
           sendNotes && tn('commentsWritten', comments),
+          remote && tn('remoteWritten', remote),
           skipped && tn('incompleteSkipped', skipped),
           t('reviewAndSave')
         )
@@ -1034,6 +1079,8 @@ async function refreshSetup() {
   setOpenButton('open-timesheet', url);
   $('language').value = await getLanguage();
   $('notes-to-vsa').checked = await getNotesToVsa();
+  defaultRemote = await getDefaultRemote();
+  $('default-remote').value = defaultRemote;
   // CRA preferences are independent of the VSA site, so they load before the
   // early return below. Both the field and the Open button are restored: a field
   // left empty invites retyping, and a typo would silently replace a good value.
@@ -1078,6 +1125,13 @@ $('notes-to-vsa').addEventListener('change', async () => {
     $('notes-to-vsa').checked ? t('notesOn') : t('notesOff'),
     false
   );
+});
+
+// Only rows added from now on take the new default; existing rows keep theirs.
+$('default-remote').addEventListener('change', async () => {
+  defaultRemote = remoteOf($('default-remote').value);
+  await setDefaultRemote(defaultRemote);
+  setUrlStatus(t('defaultRemoteSaved'), false);
 });
 
 $('month').addEventListener('change', render);

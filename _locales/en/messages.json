@@ -45,6 +45,32 @@
   "notesToVsa": {
     "message": "Send notes to VSA as day comments"
   },
+  "defaultRemote": {
+    "message": "Default remote work for new rows"
+  },
+  "remote": {
+    "message": "Remote"
+  },
+  "remoteNone": {
+    "message": "Not remote"
+  },
+  "remoteMorning": {
+    "message": "Remote in the morning"
+  },
+  "remoteAfternoon": {
+    "message": "Remote in the afternoon"
+  },
+  "remoteFull": {
+    "message": "Remote all day"
+  },
+  "remoteToggle": {
+    "message": "$MODE$ (click to change)",
+    "placeholders": {
+      "mode": {
+        "content": "$1"
+      }
+    }
+  },
   "craSheet": {
     "message": "CRA sheet tab"
   },
@@ -718,6 +744,9 @@
   "notesOff": {
     "message": "Notes will no longer be sent to VSA."
   },
+  "defaultRemoteSaved": {
+    "message": "Default remote work saved. It applies to new rows."
+  },
   "importedEntries_one": {
     "message": "$COUNT$ entry",
     "placeholders": {
@@ -1001,6 +1030,22 @@
   },
   "commentsWritten_other": {
     "message": "$COUNT$ day comments written.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "remoteWritten_one": {
+    "message": "$COUNT$ day flagged as remote.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "remoteWritten_other": {
+    "message": "$COUNT$ days flagged as remote.",
     "placeholders": {
       "count": {
         "content": "$1"

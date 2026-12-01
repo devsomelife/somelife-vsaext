@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeCraUrl, getNotesToVsa, setNotesToVsa, getHolidaySettings, setHolidaySettings } from '../src/shared/config.js';
+import {
+  normalizeCraUrl, getNotesToVsa, setNotesToVsa, getDefaultRemote, setDefaultRemote, getHolidaySettings, setHolidaySettings,
+} from '../src/shared/config.js';
 
 test('keeps the sharing link whole, query included', () => {
   const link = 'https://contoso.sharepoint.com/:x:/r/sites/Team/Documents%20partages/General/CRA-Equipe.xlsx?d=w153&csf=1&web=1&e=AbC123';
@@ -32,6 +34,23 @@ test('sending notes to VSA is off unless explicitly enabled', async () => {
   assert.equal(await getNotesToVsa(), true);
   await setNotesToVsa('yes');
   assert.equal(await getNotesToVsa(), false);
+});
+
+test('new rows are not remote by default, and an unknown mode falls back to that', async () => {
+  const store = {};
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: async (k) => (k in store ? { [k]: store[k] } : {}),
+        set: async (o) => Object.assign(store, o),
+      },
+    },
+  };
+  assert.equal(await getDefaultRemote(), 'none');
+  await setDefaultRemote('morning');
+  assert.equal(await getDefaultRemote(), 'morning');
+  await setDefaultRemote('weekly');
+  assert.equal(await getDefaultRemote(), 'none');
 });
 
 test('holiday settings default to the French rules and round trip cleaned', async () => {
