@@ -96,9 +96,21 @@ export function serializeCraPayload(payload) {
 // keeps the referential.
 
 const BS_CODE_RE = /\bBS-\d{2}-\d{6}\b/i;
+// Same rule as tools/cra-import/logic.ts: the label's first word is the
+// project number when it reads as one, whatever the office's codification
+// (BS-26-000032, BS-DF-2026-00080, CL_2026110485...).
+const PROJECT_CODE_RE = /^[A-Z]{1,6}[-_][A-Z0-9][A-Z0-9_-]*$/i;
 const TAB = String.fromCharCode(9);
 const NEWLINE = String.fromCharCode(10);
 const WHITESPACE_RE = /\s+/g;
+
+export function projectCodeOf(label) {
+  const s = String(label || '').trim();
+  const first = s.split(WHITESPACE_RE)[0] || '';
+  if (PROJECT_CODE_RE.test(first) && /\d/.test(first)) return first.toUpperCase();
+  const m = BS_CODE_RE.exec(s);
+  return m ? m[0].toUpperCase() : '';
+}
 
 // A VSA label reads `BS-26-000079 [activity line] : Project name`. The project
 // name is what follows the last " : ". A label without it keeps what remains
@@ -107,7 +119,8 @@ export function projectNameOf(label) {
   const s = String(label || '').trim();
   const colon = s.lastIndexOf(' : ');
   if (colon >= 0) return s.slice(colon + 3).trim();
-  const rest = s.replace(BS_CODE_RE, '').trim();
+  const code = projectCodeOf(s);
+  const rest = (code && s.toUpperCase().startsWith(code) ? s.slice(code.length) : s.replace(BS_CODE_RE, '')).trim();
   const bracket = /^\[(.*)\]$/.exec(rest);
   return (bracket ? bracket[1] : rest).replace(WHITESPACE_RE, ' ').trim();
 }
@@ -124,10 +137,9 @@ export function buildAdminRows(entries, { month }) {
       internal++;
       continue;
     }
-    const m = BS_CODE_RE.exec(e.project || '');
     const row = {
       client: (e.client || '').trim(),
-      numero: m ? m[0].toUpperCase() : '',
+      numero: projectCodeOf(e.project),
       projet: projectNameOf(e.project),
     };
     seen.set(`${row.client}|${row.numero}|${row.projet}`, row);

@@ -36,6 +36,11 @@ export interface Placement { reuse: number[]; clear: number[]; append: number; r
 export interface CalcFormulas { jours: string; mois: string; semaine: string; }
 
 const BS_CODE_RE = /\bBS-\d{2}-\d{6}\b/i;
+// A project number as VSA prints it at the start of a label, whatever the
+// office's codification: BS-26-000032, BS-DF-2026-00080, CL_2026110485...
+// A letter prefix, a dash or underscore, then letters, digits, dashes and
+// underscores, with at least one digit somewhere.
+const PROJECT_CODE_RE = /^[A-Z]{1,6}[-_][A-Z0-9][A-Z0-9_-]*$/i;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 // Combining diacritical marks (U+0300..U+036F), spelled by code point so the
@@ -100,9 +105,46 @@ export function normalizeKey(s: string): string {
   return s.normalize("NFD").replace(DIACRITICS_RE, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+export function isProjectCode(s: string): boolean {
+  return PROJECT_CODE_RE.test(s) && /\d/.test(s);
+}
+
+// The number is the label's first word when it reads as a project code; a BS
+// number found further in the label is still accepted, as before.
 export function extractCode(label: string): string {
+  const first = String(label || "").trim().split(/\s+/)[0] || "";
+  if (isProjectCode(first)) return first.toUpperCase();
   const m = BS_CODE_RE.exec(label);
   return m ? m[0].toUpperCase() : "";
+}
+
+// A VSA label reads `CODE [activity line] : Project name`. Activity is the
+// first bracket, name what follows the last " : " (empty when absent).
+export function labelParts(label: string): { activity: string; name: string } {
+  const s = String(label || "");
+  const bracket = /\[([^\]]*)\]/.exec(s);
+  const colon = s.lastIndexOf(" : ");
+  return { activity: bracket ? bracket[1].trim() : "", name: colon >= 0 ? s.slice(colon + 3).trim() : "" };
+}
+
+// Admin rows whose Projet settles the VSA label, by decreasing strength:
+// equal to the activity line, equal to the project name, then (only when
+// `loose`) contained in the label. The first level with a single row wins; a
+// level with several rows is ambiguous and stops the search.
+function pickByName(candidates: RefProject[], label: string, loose: boolean): { found: RefProject | null; tied: RefProject[] } {
+  const { activity, name } = labelParts(label);
+  const full = normalizeKey(label);
+  const levels: ((p: RefProject) => boolean)[] = [
+    (p) => !!activity && normalizeKey(p.projet) === normalizeKey(activity),
+    (p) => !!name && normalizeKey(p.projet) === normalizeKey(name),
+  ];
+  if (loose) levels.push((p) => full.includes(normalizeKey(p.projet)));
+  for (const level of levels) {
+    const hits = candidates.filter((p) => p.projet && level(p));
+    if (hits.length === 1) return { found: hits[0], tied: [] };
+    if (hits.length > 1) return { found: null, tied: hits };
+  }
+  return { found: null, tied: [] };
 }
 
 // Active rows of T_Projets. Columns are located by header so the table may gain
@@ -141,38 +183,47 @@ export function readReferential(headers: string[], body: CellValue[][]): { proje
   return { projects, error: "" };
 }
 
-// 1) BS number in the VSA label equals Numéro; when several Admin rows share
-// that number (one per sprint, say), the one whose Projet name appears in the
-// VSA label wins. 2) Otherwise the client has exactly one active project that
-// does not carry a *different* BS number. 3) Otherwise unknown. Every refusal
-// names what to add in Admin.
+// 1) The project number of the VSA label (any codification) equals Numéro;
+// when several Admin rows share it, the activity line, then the project name,
+// then any Projet found in the label settles it. 2) Otherwise, among the
+// client's active projects, the one named like the activity line or the
+// project name. 3) Otherwise the client has exactly one active project that
+// does not carry a *different* project number. 4) Otherwise unknown. Every
+// refusal names what to add in Admin.
 export function resolveProject(row: CraRow, ref: RefProject[]): { libelle: string; error: string } {
   const code = extractCode(row.project);
+  const names = (list: RefProject[]): string => list.map((p) => p.projet || "(sans nom)").join(", ");
   if (code) {
     const byCode = ref.filter((p) => p.numero === code);
     if (byCode.length === 1) return { libelle: byCode[0].libelle, error: "" };
     if (byCode.length > 1) {
-      const label = normalizeKey(row.project);
-      const byName = byCode.filter((p) => p.projet && label.includes(normalizeKey(p.projet)));
-      if (byName.length === 1) return { libelle: byName[0].libelle, error: "" };
-      const names = byCode.map((p) => p.projet || "(sans nom)").join(", ");
-      return {
-        libelle: "",
-        error: `Numéro ${code} présent ${byCode.length} fois dans le référentiel Admin (${names}) et aucun de ces noms ne figure dans le libellé VSA « ${row.project} »`,
-      };
+      const pick = pickByName(byCode, row.project, true);
+      if (pick.found) return { libelle: pick.found.libelle, error: "" };
+      const why = pick.tied.length
+        ? `et plusieurs de ces noms correspondent au libellé VSA « ${row.project} » (${names(pick.tied)})`
+        : `et aucun de ces noms ne figure dans le libellé VSA « ${row.project} »`;
+      return { libelle: "", error: `Numéro ${code} présent ${byCode.length} fois dans le référentiel Admin (${names(byCode)}) ${why}` };
     }
   }
   const client = normalizeKey(row.client);
   const byClient = client ? ref.filter((p) => normalizeKey(p.client) === client) : [];
-  const compatible = byClient.filter((p) => !(code && BS_CODE_RE.test(p.numero) && p.numero !== code));
+  const pick = pickByName(byClient, row.project, false);
+  if (pick.found) return { libelle: pick.found.libelle, error: "" };
+  if (pick.tied.length) {
+    return {
+      libelle: "",
+      error: `Client « ${row.client} » : plusieurs projets du référentiel portent le nom du libellé VSA « ${row.project} » (${names(pick.tied)}) ; précisez le numéro dans Admin`,
+    };
+  }
+  const compatible = byClient.filter((p) => !(code && isProjectCode(p.numero) && p.numero !== code));
   if (compatible.length === 1) return { libelle: compatible[0].libelle, error: "" };
   if (compatible.length > 1) {
     const why = code
-      ? `aucun ne porte le numéro ${code} ; ajoutez le numéro dans Admin`
-      : `et le libellé VSA « ${row.project} » n'a pas de numéro BS ; précisez le numéro dans Admin`;
+      ? `aucun ne porte le numéro ${code} ni le nom du projet ; ajoutez le numéro dans Admin`
+      : `et aucun ne correspond au libellé VSA « ${row.project} », qui n'a pas de numéro ; précisez le numéro dans Admin`;
     return { libelle: "", error: `Client « ${row.client} » : ${compatible.length} projets dans le référentiel, ${why}` };
   }
-  const ident = code ? `numéro ${code}` : "sans numéro BS";
+  const ident = code ? `numéro ${code}` : "sans numéro";
   return { libelle: "", error: `Projet inconnu « ${row.project} » : ajoutez-le dans Admin (Client « ${row.client} », ${ident})` };
 }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildCraPayload, serializeCraPayload, projectNameOf, buildAdminRows, serializeAdminRows,
+  buildCraPayload, serializeCraPayload, projectNameOf, projectCodeOf, buildAdminRows, serializeAdminRows,
   CRA_PAYLOAD_VERSION, CRA_SOURCE,
 } from '../src/shared/cra.js';
 
@@ -63,6 +63,26 @@ test('projectNameOf reads the name after the colon, else strips number and brack
   assert.equal(projectNameOf('BS-99-000086 [Projet Principal]'), 'Projet Principal');
   assert.equal(projectNameOf('Portail fournisseurs'), 'Portail fournisseurs');
   assert.equal(projectNameOf('BS-99-000086'), '');
+  assert.equal(projectNameOf('BS-DF-2099-00080 [Recette]'), 'Recette');
+  assert.equal(projectNameOf('CL_2099110485'), '');
+});
+
+test('projectCodeOf reads the number whatever the codification', () => {
+  assert.equal(projectCodeOf('BS-99-000079 [x] : Cellule'), 'BS-99-000079');
+  assert.equal(projectCodeOf('bs-df-2099-00080 [Ass. MEP/recette] : Extranet - Recette'), 'BS-DF-2099-00080');
+  assert.equal(projectCodeOf('CL_2099110485 [Correctifs] : TMA Sud'), 'CL_2099110485');
+  assert.equal(projectCodeOf('Portail fournisseurs'), '');
+});
+
+test('buildAdminRows copies numbers of any codification', () => {
+  const entries = [
+    { date: '2026-09-02', client: 'ORION ASSURANCES', project: 'BS-DF-2099-00080 [Recette] : Extranet - Recette', days: 1, note: '' },
+    { date: '2026-09-03', client: 'VEGA EDITION', project: 'CL_2099120501 [Ticket] : RUN 2099', days: 1, note: '' },
+  ];
+  assert.deepEqual(buildAdminRows(entries, { month: '2026-09' }).rows, [
+    { client: 'ORION ASSURANCES', numero: 'BS-DF-2099-00080', projet: 'Extranet - Recette' },
+    { client: 'VEGA EDITION', numero: 'CL_2099120501', projet: 'RUN 2099' },
+  ]);
 });
 
 test('buildAdminRows lists each client/number/project of the month once, complete rows only', () => {

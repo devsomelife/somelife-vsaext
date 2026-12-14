@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parsePayload, normalizeKey, extractCode, readReferential, resolveProject, excelSerial, monthOfSerial,
+  parsePayload, normalizeKey, extractCode, labelParts, readReferential, resolveProject, excelSerial, monthOfSerial,
   planImport, columnIndexes, isEntrySheet, planPlacement, calcFormulas, formatReport, formatRefusal,
   SOURCE_MARK, type CraPayload, type CellValue,
 } from '../tools/cra-import/logic.ts';
@@ -57,6 +57,73 @@ test('extractCode finds the BS number whatever the case', () => {
   assert.equal(extractCode('Boreal Energie'), '');
 });
 
+test('extractCode reads any codification as the first word of the label', () => {
+  assert.equal(extractCode('BS-DF-2099-00080 [Recette] : Portail Nord'), 'BS-DF-2099-00080');
+  assert.equal(extractCode('cl_2099110485 [Correctifs] : TMA Sud'), 'CL_2099110485');
+  assert.equal(extractCode('Formation interne'), '');
+  assert.equal(extractCode('40001 [x]'), '');
+  assert.equal(extractCode('Lot-A [x]'), '');
+});
+
+test('labelParts splits activity line and project name', () => {
+  assert.deepEqual(labelParts('CL_2099110481 [Tech Lead - Dev] : Gestion : Migration .NET'), { activity: 'Tech Lead - Dev', name: 'Migration .NET' });
+  assert.deepEqual(labelParts('BS-99-000086 [Projet Principal]'), { activity: 'Projet Principal', name: '' });
+});
+
+// Office codifications other than BS-xx-xxxxxx, and Admin rows without number.
+const MULTI: CellValue[][] = [
+  ['Orion Assurances', '', 'Extranet - Recette', 'Facturable', 'Oui', 'Orion Assurances - Extranet - Recette'],
+  ['Orion Assurances', '', 'Extranet - Nettoyage', 'Facturable', 'Oui', 'Orion Assurances - Extranet - Nettoyage'],
+  ['Orion Assurances', 'BS-DF-2099-00088', 'Extranet - Reversibilite', 'Facturable', 'Oui', 'Orion Assurances - BS-DF-2099-00088 - Extranet - Reversibilite'],
+  ['Orion Assurances', 'BS-99-000032', 'Extranet - Selfcare', 'Facturable', 'Oui', 'Orion Assurances - BS-99-000032 - Extranet - Selfcare'],
+  ['Vega Edition', 'BS-DF-2099-00082', 'Migration .NET', 'Facturable', 'Oui', 'Vega Edition - BS-DF-2099-00082 - Migration .NET'],
+  ['Vega Edition', '', 'RUN 2099', 'Facturable', 'Oui', 'Vega Edition - RUN 2099'],
+  ['Vega Edition', '', 'RUN 2099', 'Facturable', 'Oui', 'Vega Edition - RUN 2099 bis'],
+  ['Kepler Conseil', 'BS-99-000061', 'Garantie - Assistance technique', 'Facturable', 'Oui', 'Kepler Conseil - BS-99-000061 - Garantie'],
+  ['Kepler Conseil', 'BS-99-000061', 'Evolution d\'aout - Assistance technique', 'Facturable', 'Oui', 'Kepler Conseil - BS-99-000061 - Evolution'],
+  ['Kepler Conseil', 'BS-99-000061', 'Kepler 2099', 'Facturable', 'Oui', 'Kepler Conseil - BS-99-000061 - Kepler 2099'],
+];
+const multi = readReferential(REF_HEADERS, MULTI).projects;
+const row = (client: string, project: string) => ({ date: '', client, project, days: 1, task: '' });
+
+test('resolveProject: a number in another codification matches Numéro', () => {
+  const r = resolveProject(row('ORION ASSURANCES', 'BS-DF-2099-00088 [Developpement] : Extranet - Reversibilite'), multi);
+  assert.equal(r.libelle, 'Orion Assurances - BS-DF-2099-00088 - Extranet - Reversibilite');
+});
+
+test('resolveProject: a number unknown to Admin falls back on the project name of the client', () => {
+  const r = resolveProject(row('ORION ASSURANCES', 'BS-DF-2099-00080 [Ass. MEP/recette] : Extranet - Recette'), multi);
+  assert.equal(r.libelle, 'Orion Assurances - Extranet - Recette');
+  const cl = resolveProject(row('ORION ASSURANCES', 'CL_2099100439 [Deplacement] : Extranet - Nettoyage'), multi);
+  assert.equal(cl.libelle, 'Orion Assurances - Extranet - Nettoyage');
+});
+
+test('resolveProject: two VSA numbers for the same project both land on its Admin row', () => {
+  const a = resolveProject(row('VEGA EDITION', 'BS-DF-2099-00082 [Tech Lead] : Manuscrits : Migration .NET'), multi);
+  const b = resolveProject(row('VEGA EDITION', 'CL_2099110481 [Tech Lead] : Manuscrits : Migration .NET'), multi);
+  assert.equal(a.libelle, 'Vega Edition - BS-DF-2099-00082 - Migration .NET');
+  assert.equal(b.libelle, a.libelle);
+});
+
+test('resolveProject: a duplicated number prefers the activity line over the project name', () => {
+  const r = resolveProject(row('KEPLER CONSEIL', 'BS-99-000061 [Garantie - Assistance technique] : Kepler 2099'), multi);
+  assert.equal(r.libelle, 'Kepler Conseil - BS-99-000061 - Garantie');
+  const byName = resolveProject(row('KEPLER CONSEIL', 'BS-99-000061 [Recette - Assistance technique] : Kepler 2099'), multi);
+  assert.equal(byName.libelle, 'Kepler Conseil - BS-99-000061 - Kepler 2099');
+});
+
+test('resolveProject: two Admin rows with the same name are reported, not guessed', () => {
+  const r = resolveProject(row('VEGA EDITION', 'CL_2099120501 [Ticket] : RUN 2099'), multi);
+  assert.equal(r.libelle, '');
+  assert.match(r.error, /plusieurs projets du référentiel portent le nom/);
+});
+
+test('resolveProject: no number match and no name match stays ambiguous', () => {
+  const r = resolveProject(row('ORION ASSURANCES', 'CL_2099100439 [Deplacement] : Autre chose'), multi);
+  assert.equal(r.libelle, '');
+  assert.match(r.error, /aucun ne porte le numéro CL_2099100439 ni le nom du projet/);
+});
+
 test('readReferential keeps active rows, reads Numéro as text, locates columns by header', () => {
   assert.equal(ref.length, 6);
   assert.equal(ref[2].numero, '40001');
@@ -109,7 +176,7 @@ test('resolveProject: several projects for the client is ambiguous', () => {
   assert.match(r.error, /2 projets/);
   assert.match(r.error, /aucun ne porte le numéro BS-99-000300/);
   const noCode = resolveProject({ date: '', client: 'MERIDIAN SANTE', project: 'Nord', days: 1, task: '' }, ref);
-  assert.match(noCode.error, /n'a pas de numéro BS ; précisez/);
+  assert.match(noCode.error, /qui n'a pas de numéro ; précisez/);
   assert.ok(!/le sans/.test(noCode.error));
 });
 
